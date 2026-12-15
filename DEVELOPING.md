@@ -795,7 +795,7 @@ check (`withKeyHint` in `tools.ts`).
 | `src/mcp/stdio.ts` | stdio that answers the requests it has read when stdin ends, and a line that isn't JSON-RPC with an error (-32700, -32600) and a WARN record. |
 | `src/mcp/config.ts`, `run.ts`, `index.ts` | Options (`node:util` parseArgs), argv -> exit code, the bin (console into log records, SIGINT/SIGTERM, stdin's end; the environment and the credentials file for the key, from here only). |
 
-The protocol is the SDK's: `@modelcontextprotocol/server` 2.4.0, bundled with its core and zod
+The protocol is the SDK's: `@modelcontextprotocol/server` 2.5.0, bundled with its core, zod and `@opentelemetry/api` (telemetry stays off)
 (prepack). It serves the 2026-07-28 revision and the 2025 handshake (2025-11-25, 2025-06-18)
 statelessly, on stdio (`serveStdio`) and HTTP. The SDK bundles AJV 8.18 into its own code to
 validate tool arguments against the input schemas; an SBOM doesn't list that copy.
@@ -826,7 +826,7 @@ cut in the search answers and placeholders for the named contacts; the operation
 (`packages/client/test/operations.test.ts`) add the traps' variants (swapped coordinates, a
 radius the API refuses, Bundesland names, an ambiguous word, dkzId 0, a capped count, rolling
 starts, a cost not stated or 0, a gone offer, a slice across a page border). `tools/interop/`
-checks the built server against the official client 2.4.0 (stdio and HTTP; legacy, auto and
+checks the built server against the official client 2.5.0 (stdio and HTTP; legacy, auto and
 pinned 2026-07-28) in ci.yml's `interop` job, with its own lockfile; `interop.json` gives both
 servers a test key (`env`), answers every search with the same three offers and one offer's
 details.
