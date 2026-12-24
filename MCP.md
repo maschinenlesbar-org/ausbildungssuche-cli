@@ -181,7 +181,7 @@ and then a valid key) says what to check.
 
 ## Licence
 
-Code: AGPL-3.0-or-later or commercial
+Code: AGPL-3.0-or-later
 ([LICENSING.md](https://github.com/maschinenlesbar-org/ausbildungssuche-cli/blob/main/LICENSING.md)).
 Data: the offers are the Bundesagentur für Arbeit's, served live; this is **not open data**. The
 BA asserts copyright and grants no general reuse licence; the offers are the training providers'
