@@ -21,8 +21,12 @@ This installs the **`ausbildungssuche-mcp`** command (Node.js 22.12+). Or run th
 image, for linux/amd64 and linux/arm64, which needs no Node.js:
 
 ```bash
-docker run -i --rm ghcr.io/maschinenlesbar-org/ausbildungssuche-mcp:latest
+docker run -i --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  ghcr.io/maschinenlesbar-org/ausbildungssuche-mcp:latest
 ```
+
+The flags keep the container's file system read-only, drop every Linux capability and rule out
+gaining privileges; the server needs none of them, and every release is smoke-tested that way.
 
 ## API key
 
@@ -42,7 +46,7 @@ record, result and error (a key shorter than 16 characters only where it stands 
 a longer word of the data). The server takes no key on its command line. A lookup that fails (the
 README unreachable, or no single key in it) is that call's error, saying how to give the server a
 key (the environment variable or the credentials file), and the next call tries again. In a container without
-network access to GitHub, pass the key: `docker run -i --rm -e AUSBILDUNGSSUCHE_API_KEY ghcr.io/…`.
+network access to GitHub, pass the key: `docker run -i --rm --read-only --cap-drop ALL --security-opt no-new-privileges -e AUSBILDUNGSSUCHE_API_KEY ghcr.io/…`.
 
 ## Connect a client
 
@@ -53,7 +57,8 @@ The server speaks MCP on stdio by default.
 ```bash
 claude mcp add ausbildungssuche -- ausbildungssuche-mcp
 # or with the image:
-claude mcp add ausbildungssuche -- docker run -i --rm ghcr.io/maschinenlesbar-org/ausbildungssuche-mcp:latest
+claude mcp add ausbildungssuche -- docker run -i --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  ghcr.io/maschinenlesbar-org/ausbildungssuche-mcp:latest
 ```
 
 **Claude Desktop** (`claude_desktop_config.json`)
@@ -80,7 +85,7 @@ claude mcp add --transport http ausbildungssuche http://127.0.0.1:3000/mcp
 
 The key is public, so HTTP needs no authentication for it. In a container, publish the port on
 loopback only:
-`docker run --rm -p 127.0.0.1:3000:3000 ghcr.io/maschinenlesbar-org/ausbildungssuche-mcp:latest --transport http --host 0.0.0.0 --allowed-hosts localhost,127.0.0.1`.
+`docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:3000:3000 ghcr.io/maschinenlesbar-org/ausbildungssuche-mcp:latest --transport http --host 0.0.0.0 --allowed-hosts localhost,127.0.0.1`.
 
 For scripts and shared configs, pin a release and its digest from the
 [release notes](https://github.com/maschinenlesbar-org/ausbildungssuche-cli/releases) instead of
