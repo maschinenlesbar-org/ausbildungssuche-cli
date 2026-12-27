@@ -21,7 +21,8 @@ import {
   typedUrlCredentials,
 } from "@maschinenlesbar.org/ausbildungssuche-client/internal/errors";
 import { API_KEY_ENV_VAR } from "@maschinenlesbar.org/ausbildungssuche-client/internal/obtain-key";
-import { API_KEY_CREDENTIAL, OutputError } from "./shared.js";
+import { CredentialsError, type CredentialPlace } from "./credentials.js";
+import { OutputError } from "./shared.js";
 
 /**
  * Process exit codes. Distinct codes let scripts tell apart a usage error, an
@@ -365,21 +366,10 @@ export function withRedactedOutput(deps: CliDeps, argv: readonly string[]): CliD
   };
 }
 
-/**
- * True when this run supplies a key: a non-blank AUSBILDUNGSSUCHE_API_KEY, an
- * --api-key flag, or a key stored with `ausbildungssuche config set api-key`. The
- * request was already made with it, so the file reads as it did then; a file that
- * cannot be read counts as no key.
- */
-function keyGiven(argv: readonly string[], deps: CliDeps): boolean {
-  const envKey = deps.env[API_KEY_ENV_VAR];
-  if (typeof envKey === "string" && envKey.trim() !== "") return true;
-  if (argv.some((token) => token === "--api-key" || token.startsWith("--api-key="))) return true;
-  try {
-    return deps.credentials?.().get(API_KEY_CREDENTIAL) !== undefined;
-  } catch {
-    return false;
-  }
+/** The key this run sent, by where it came from: the hint after a 401 or 403 names the one to check. */
+function sentKey(place: CredentialPlace): string {
+  if (place.kind === "file" || place.kind === "helper") return `the key stored in ${place.where} (\`ausbildungssuche config get api-key\`)`;
+  return `the key from ${place.kind === "env" ? `the ${place.where} env var` : place.where}`;
 }
 
 /**
@@ -406,6 +396,7 @@ export function processLogger(argv: readonly string[], env: Record<string, strin
 function areaOf(err: AusbildungError): string {
   if (err instanceof AusbildungParseError) return "api";
   if (err instanceof OutputError) return "output";
+  if (err instanceof CredentialsError) return "config";
   return "cli";
 }
 
@@ -474,15 +465,14 @@ export async function run(argv: string[], deps: CliDeps = defaultDeps): Promise<
         // so; with one, point at the key and the request alike.
         log.info(
           "api",
-          keyGiven(argv, deps)
+          deps.keyPlace !== undefined
             ? "the API rejected the request (401/403). This is often — but not " +
                 "always — the X-API-Key; verify the request path/params, or check " +
-                "--api-key / the AUSBILDUNGSSUCHE_API_KEY env var / the stored key " +
-                "(`ausbildungssuche config get api-key`)."
+                `${sentKey(deps.keyPlace)} against \`ausbildungssuche obtain-key\`.`
             : "no API key was set, and the API wants one. Get the public key with " +
                 "`ausbildungssuche obtain-key` and pass it with --api-key or " +
                 "AUSBILDUNGSSUCHE_API_KEY (`eval \"$(ausbildungssuche obtain-key --export)\"`), " +
-                "or store it once with `ausbildungssuche obtain-key | ausbildungssuche config set api-key`.",
+                "or store it once with `ausbildungssuche obtain-key --save`.",
         );
         return EXIT.AUTH;
       }

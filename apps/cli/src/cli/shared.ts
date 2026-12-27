@@ -6,10 +6,9 @@ import type { Command } from "commander";
 import { InvalidArgumentError } from "commander";
 import { logOf, type CliDeps } from "./io.js";
 import { pidsProblem, responseCapFor } from "./limits.js";
-import { API_KEY_CREDENTIAL } from "@maschinenlesbar.org/ausbildungssuche-client/internal/credentials";
+import { resolveCredentials } from "./credentials.js";
 import type { AusbildungssucheClientOptions } from "@maschinenlesbar.org/ausbildungssuche-client/internal/client";
-import { AusbildungError, AusbildungValidationError } from "@maschinenlesbar.org/ausbildungssuche-client/internal/errors";
-import { API_KEY_ENV_VAR } from "@maschinenlesbar.org/ausbildungssuche-client/internal/obtain-key";
+import { AusbildungError } from "@maschinenlesbar.org/ausbildungssuche-client/internal/errors";
 import { cleartextProblem, DEFAULT_BASE_URL, isBidiControl, type RetryEvent } from "@maschinenlesbar.org/ausbildungssuche-client/internal/engine";
 import {
   apiKeyProblem,
@@ -33,9 +32,6 @@ import {
   textProblem,
   type Problem,
 } from "@maschinenlesbar.org/ausbildungssuche-client/internal/validate";
-
-/** The name the API key is stored under in the credentials file (`ausbildungssuche config set api-key`). */
-export { API_KEY_CREDENTIAL };
 
 /**
  * commander value-parser: a plain base-10 non-negative integer.
@@ -422,28 +418,19 @@ export function action(
     const limits = deps.limits?.() ?? {};
     const problem = pidsProblem(limits);
     if (problem !== undefined) throw new EnvironmentError(problem);
-    // A --api-key flag went through parseApiKey; a key seeded from the env var did
-    // not. The client rejects it too (as apiKey); checking it here with the same
-    // library rule names the env variable in the message instead.
-    const keyProblem = global.apiKey === undefined ? undefined : apiKeyProblem(global.apiKey);
-    if (keyProblem !== undefined) {
-      throw new AusbildungValidationError(`${API_KEY_ENV_VAR}: ${keyProblem}`);
-    }
-    // flag > AUSBILDUNGSSUCHE_API_KEY > the credentials file (`ausbildungssuche config
-    // set api-key`) > none. The file is read only here, when no key came from the
-    // first two, so a problem with it never stands in the way of a key given another
-    // way. Set before the cleartext warning, which then names the key too.
-    if (global.apiKey === undefined && deps.credentials !== undefined) {
-      const store = deps.credentials();
-      const stored = store.get(API_KEY_CREDENTIAL);
-      if (stored !== undefined) {
-        deps.addSecret?.(stored);
-        const storedProblem = apiKeyProblem(stored);
-        if (storedProblem !== undefined) {
-          throw new AusbildungValidationError(`${API_KEY_CREDENTIAL} in ${store.path}: ${storedProblem}`);
-        }
-        global = { ...global, apiKey: stored };
-      }
+    // --api-key > AUSBILDUNGSSUCHE_API_KEY or its _FILE > $CREDENTIALS_DIRECTORY > the credentials file > none.
+    // A later source is not read when an earlier one gives a key, so a problem with it never
+    // stands in the way.
+    const found = await resolveCredentials({
+      env: deps.env ?? process.env,
+      flags: global.apiKey === undefined ? {} : { "api-key": { value: global.apiKey, flag: "--api-key" } },
+      store: deps.credentials?.(),
+      onSecret: (value) => deps.addSecret?.(value),
+      helper: { stderr: "inherit" },
+    });
+    if (found !== undefined) {
+      global = { ...global, apiKey: found.values["api-key"] };
+      deps.keyPlace = found.places["api-key"];
     }
     warnOnCleartext(deps, global);
     const options = toEngineOptions(global);

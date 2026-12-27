@@ -76,8 +76,8 @@ offer in full (content, entry requirements, dates, cost, how to apply), find the
 for a word, and page through offers, on stdio or Streamable HTTP. The tools handle the skills'
 traps: the ignored keyword filter (an occupation word is resolved to its ids), coordinates with the
 longitude first, the radii the API accepts, the Bundesland codes, counts capped at 10000, dates in
-Europe/Berlin. The server finds the public key by itself: `AUSBILDUNGSSUCHE_API_KEY`, else the key
-stored with `ausbildungssuche config set api-key`, else the published one, obtained at the first
+Europe/Berlin. The server finds the public key by itself: `AUSBILDUNGSSUCHE_API_KEY` (or
+`AUSBILDUNGSSUCHE_API_KEY_FILE`), else a systemd credential, else the key stored with `ausbildungssuche config set api-key`, else the published one, obtained at the first
 call (never bundled). Setup for Claude Code, Claude Desktop and VS Code:
 [MCP.md](https://github.com/maschinenlesbar-org/ausbildungssuche-cli/blob/main/MCP.md).
 
@@ -120,22 +120,15 @@ your profile). The plain form composes too:
 export AUSBILDUNGSSUCHE_API_KEY="$(ausbildungssuche obtain-key)"
 ```
 
-**Or store it once**, in a credentials file of its own (the same mechanism as
-[openka-cli](https://github.com/maschinenlesbar-org/openka-cli)'s `ka config`):
+**Or stored once**, in a credentials file of its own: every later run finds it.
 
 ```bash
-ausbildungssuche obtain-key | ausbildungssuche config set api-key   # the published key, piped in
-ausbildungssuche config set api-key                 # or typed at a prompt, without echo
-ausbildungssuche config get api-key                 # masked: **** (abcd…wxyz from 20 characters; --reveal prints it whole)
-ausbildungssuche config list                        # what is stored, and where
-ausbildungssuche config unset api-key
+ausbildungssuche obtain-key --save
 ```
 
-The value is never taken from the command line, so it reaches neither shell history
-nor `ps`. The file is `$XDG_CONFIG_HOME/ausbildungssuche/credentials` (else
-`~/.config/ausbildungssuche/credentials`): mode 0600 in a directory of mode 0700,
-replaced atomically by one writer at a time (`credentials.lock` beside it), and not read at all while anyone else could read it. It is
-consulted only when neither `--api-key` nor `AUSBILDUNGSSUCHE_API_KEY` gives a key.
+`--save` stores the key as `ausbildungssuche config set api-key` would, replacing a stored one, and
+prints only where it went; it cannot be combined with `--export`. The other ways to give the CLI a
+key are in [Supplying the API key](#supplying-the-api-key).
 
 Because the key is fetched rather than compiled in, a rotated key needs no
 release of this CLI. If the upstream source is unreachable, stops publishing a
@@ -336,7 +329,7 @@ These apply to every command and may be given before *or* after it, once each:
 | `--compact` | Print JSON on a single line instead of pretty-printed |
 | `--log-format <format>` | How errors, warnings and notes are written to stderr: `text` (default; log4j style, `2026-10-09T14:03:12.481Z WARN  [ausbildungssuche.http] …`) or `jsonl` (one JSON object per line: `ts`, `level`, `topic`, `msg`). stdout is not affected |
 | `--base-url <url>` | API base URL (default `https://rest.arbeitsagentur.de`). A `user:password@` part is sent but shown as `***@` in everything the CLI prints, usage errors included; write a literal `%` in it as `%25` (an unescaped `%` is a usage error, exit `2`). A backslash, or a scheme not followed by exactly `//` and the host (`http:host`, `http:///host`), is a usage error too (exit `2`): the URL parser would read another host than the one typed |
-| `--api-key <key>` | `X-API-Key` header value (env `AUSBILDUNGSSUCHE_API_KEY`); no key is bundled. A rejected key is never repeated in the error, and a key typed without `--api-key` (as a command or an extra argument) is not echoed either |
+| `--api-key <key>` | `X-API-Key` header value (else `AUSBILDUNGSSUCHE_API_KEY` or the file `AUSBILDUNGSSUCHE_API_KEY_FILE` names, else the key stored with `ausbildungssuche config set api-key`); no key is bundled. A rejected key is never repeated in the error, and a key typed without `--api-key` (as a command or an extra argument) is not echoed either |
 | `--timeout <ms>` | Time limit per request, reading the whole response included (default `30000`; at most `2147483647`; `0` = no limit, so a hanging server blocks forever) |
 | `--user-agent <ua>` | `User-Agent` header value |
 | `--max-retries <n>` | Retries for transient `429`/`503` responses and reset connections (`0`..`10`, default `2`); each waits at least the linear backoff, longer when the server's `Retry-After` asks (up to 30 s; a longer one is not retried, and the error names the requested wait). Each retry logs one WARN record of `ausbildungssuche.http` before it waits (`HTTP 503 from host: retry 1 of 3 in 2 s`). |
@@ -345,22 +338,54 @@ These apply to every command and may be given before *or* after it, once each:
 ### Supplying the API key
 
 No key is bundled. Get the public one with `ausbildungssuche obtain-key` (see
-[Obtain key](#obtain-key)), or supply your own via the env var, or override it
-per-invocation with `--api-key`, or store it once with `ausbildungssuche config set
-api-key` (see [Obtain key](#obtain-key)). You can also point at a proxy/staging host with
-`--base-url`:
+[Obtain key](#obtain-key)), or supply your own.
+
+The CLI looks for a key in this order, and the first source that has one wins:
+*command line > environment variable or its `_FILE` > `$CREDENTIALS_DIRECTORY` > credentials file > none*.
+
+- **On the command line**: `--api-key <key>` (visible in `ps` and kept in the shell history).
+- **In the environment**: `AUSBILDUNGSSUCHE_API_KEY`, or `AUSBILDUNGSSUCHE_API_KEY_FILE` naming a file that holds the key
+  (Docker's and Kubernetes' secrets). Setting both is a usage error (exit `2`); a blank variable
+  counts as unset.
+- **From systemd**: a file named `api-key` in `$CREDENTIALS_DIRECTORY`
+  (`LoadCredential=api-key:<path>`).
+- **Stored once**, in a credentials file of its own:
+
+```bash
+ausbildungssuche obtain-key --save                       # the published key, stored without being shown
+ausbildungssuche config set api-key                      # or your own: typed at a prompt, without echo, or piped in
+ausbildungssuche config get api-key                      # masked: **** (abcd…wxyz from 20 characters; --reveal prints it whole)
+ausbildungssuche config list                             # what is stored, and where
+ausbildungssuche config unset api-key
+```
+
+`config set` never takes the value from the command line, so it reaches neither shell history
+nor `ps`. The file is `$XDG_CONFIG_HOME/ausbildungssuche/credentials` (else
+`~/.config/ausbildungssuche/credentials`): mode 0600 in a directory of mode 0700,
+replaced atomically by one writer at a time (`credentials.lock` beside it). A link, another user's
+file or one others can read is refused, naming the fix, and so is a value edited into the file by
+hand that `config set` would refuse (exit `1`).
+
+The file holds the key in plain text. To keep a key of your own in a password manager instead, store a
+command that prints it:
+
+```bash
+ausbildungssuche config set api-key --helper 'pass show example'
+```
+
+The command runs through `/bin/sh` each time the key is needed: the first line it prints is the key,
+it has 60 seconds, and its own prompt can show on the terminal. `config get` and `config list` show
+the command, not the key (`config get --reveal` runs it). Not on Windows. Nothing here asks a
+password manager or keychain by itself.
+
+You can also point at a proxy/staging host with `--base-url`:
 
 ```bash
 export AUSBILDUNGSSUCHE_API_KEY="$MY_KEY"
-ausbildungssuche search --ids 9162
-
-ausbildungssuche --api-key "$MY_KEY" search --ids 9162
 ausbildungssuche --base-url https://proxy.internal.example search --ids 9162
 ```
 
-Prefer the env var for a private key — an `--api-key` argument is visible in the
-process table and shell history. Precedence is `--api-key` flag >
-`AUSBILDUNGSSUCHE_API_KEY` env var > the credentials file > no key. If the API redirects across an origin
+If the API redirects across an origin
 boundary (different scheme/host/port), the tool **strips your key** before
 following, so a private key never leaks to another host.
 

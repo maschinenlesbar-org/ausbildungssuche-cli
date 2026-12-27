@@ -21,7 +21,7 @@ makes the examples pipe cleanly into [`jq`](https://jqlang.github.io/jq/).
 The commands are:
 
 ```text
-ausbildungssuche obtain-key [--export]  # print the public API key (run once first)
+ausbildungssuche obtain-key [--export | --save]  # print or store the public API key (run once first)
 ausbildungssuche config     set|get|unset|list api-key  # keep the API key in a credentials file
 ausbildungssuche search     [filters…]  # search offers (HAL+JSON envelope)
 ausbildungssuche details    <id>        # full details for one offer
@@ -221,13 +221,16 @@ ausbildungssuche --base-url https://proxy.internal.example search --ids 9162
 ```
 
 ```bash
-# Or stored once in a credentials file (piped in, or typed without echo)
-ausbildungssuche obtain-key | ausbildungssuche config set api-key
+# Or stored once in a credentials file (the published key, or your own typed without echo)
+ausbildungssuche obtain-key --save
 ausbildungssuche config set api-key
 ```
 
-Precedence is `--api-key` flag > `AUSBILDUNGSSUCHE_API_KEY` env var > the credentials
-file > no key. `ausbildungssuche config` keeps the key in
+Precedence is *command line > environment variable or its `_FILE` > `$CREDENTIALS_DIRECTORY` > credentials file > none*:
+`AUSBILDUNGSSUCHE_API_KEY_FILE` names a file that holds the key (Docker's and Kubernetes' secrets),
+and a systemd service gets it with `LoadCredential=api-key:<path>`. Setting a variable and its `_FILE`
+is a usage error. `ausbildungssuche config set api-key --helper '<command>'` stores a command that
+prints the key instead of the key itself (a password manager's). `ausbildungssuche config` keeps the key in
 `$XDG_CONFIG_HOME/ausbildungssuche/credentials` (else
 `~/.config/ausbildungssuche/credentials`), mode 0600, written atomically; `config set`
 reads the value from a prompt without echo or from stdin (at most 64 KiB), never from the command line
@@ -235,7 +238,7 @@ reads the value from a prompt without echo or from stdin (at most 64 KiB), never
 `config get` shows it masked (`abcd…wxyz`; `****` below 20 characters, so for the
 published key; `--reveal` prints it whole); `config list` and `config
 unset` do what they say. A file that others can read is refused, and only when it is
-needed. On a
+needed; so is a hand-edited value `config set` would refuse, naming the file (exit `1`). On a
 redirect that crosses an origin boundary the client strips credential headers, so
 a private key is never forwarded to another host.
 
@@ -255,7 +258,7 @@ each (a repeated global option is a usage error, exit `2`):
 | --- | --- |
 | `-V, --version` | Print the version number |
 | `--base-url <url>` | API base URL (default `https://rest.arbeitsagentur.de`). A `user:password@` part is sent but shown as `***@` in everything the CLI prints, usage errors included; write a literal `%` in it as `%25` (an unescaped `%` is a usage error, exit `2`). A backslash, or a scheme not followed by exactly `//` and the host (`http:host`, `http:///host`), is a usage error too (exit `2`): the URL parser would read another host than the one typed |
-| `--api-key <key>` | `X-API-Key` header value (env `AUSBILDUNGSSUCHE_API_KEY`); no key is bundled. A rejected key is never repeated in the error, and a key typed without `--api-key` (as a command or an extra argument) is not echoed either |
+| `--api-key <key>` | `X-API-Key` header value (else `AUSBILDUNGSSUCHE_API_KEY` or the file `AUSBILDUNGSSUCHE_API_KEY_FILE` names, else the key stored with `ausbildungssuche config set api-key`); no key is bundled. A rejected key is never repeated in the error, and a key typed without `--api-key` (as a command or an extra argument) is not echoed either |
 | `--timeout <ms>` | Time limit per request in milliseconds, reading the whole response included (default `30000`; at most `2147483647`; `0` = no limit) |
 | `--user-agent <ua>` | `User-Agent` header value |
 | `--max-retries <n>` | Retries for transient `429`/`503` responses and reset connections (`0`..`10`); each waits at least the linear backoff, longer when the server's `Retry-After` asks (up to 30 s; a longer one is not retried, and the error names the requested wait). Each retry logs one WARN record of `ausbildungssuche.http` before it waits (`HTTP 503 from host: retry 1 of 3 in 2 s`). |

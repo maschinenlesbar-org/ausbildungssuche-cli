@@ -36,8 +36,7 @@ the 10000-result cap) so Claude doesn't have to rediscover them each time.
   supplied via the `AUSBILDUNGSSUCHE_API_KEY` env var (preferred) or `--api-key`:
   ```bash
   eval "$(ausbildungssuche obtain-key --export)"        # this shell
-  ausbildungssuche obtain-key --export >> ~/.zshrc      # or keep it for later
-  ausbildungssuche obtain-key | ausbildungssuche config set api-key   # or store it once
+  ausbildungssuche obtain-key --save                    # or stored for every later run
   ```
   Without it the service answers `403` (CLI exit `3`).
 

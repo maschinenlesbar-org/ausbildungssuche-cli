@@ -15,7 +15,7 @@ import { parseApiKey, parseBaseUrl, parseBoundedInt, parseHeaderValue, parseIntA
 import { registerAusbildungCommands } from "./commands/ausbildung.js";
 import { registerObtainKeyCommands } from "./commands/obtain-key.js";
 import { registerConfigCommands } from "./commands/config.js";
-import { CredentialStore } from "./credentials.js";
+import { CredentialStore, readSecretFrom } from "./credentials.js";
 import { nodeHttpTransport } from "@maschinenlesbar.org/ausbildungssuche-client/internal/http";
 import { DEFAULT_LOG_FORMAT, logFormatProblem } from "./log.js";
 
@@ -39,7 +39,7 @@ export const VERSION = readVersion();
 
 /** Default dependencies: real client + real stdout/stderr/filesystem + process env. */
 export const defaultDeps: CliDeps = {
-  io: defaultIO,
+  io: { ...defaultIO, readSecret: (prompt) => readSecretFrom(process.stdin, process.stderr, prompt) },
   createClient: (options) => new AusbildungssucheClient(options),
   env: process.env,
   transport: nodeHttpTransport,
@@ -68,7 +68,7 @@ export function buildProgram(deps: CliDeps = defaultDeps): Command {
     )
     .version(VERSION)
     .option("--base-url <url>", "API base URL", parseBaseUrl, "https://rest.arbeitsagentur.de")
-    .option("--api-key <key>", `X-API-Key header value (env: ${API_KEY_ENV_VAR})`, parseApiKey)
+    .option("--api-key <key>", `X-API-Key header value (or ${API_KEY_ENV_VAR}, ${API_KEY_ENV_VAR}_FILE naming a file that holds it, or \`ausbildungssuche config set api-key\`)`, parseApiKey)
     .option(
       "--timeout <ms>",
       "time limit per request in milliseconds, whole response included (default 30000; 0 = no limit)",
@@ -93,19 +93,8 @@ export function buildProgram(deps: CliDeps = defaultDeps): Command {
     .option("--compact", "print JSON on a single line instead of pretty-printed")
     .showHelpAfterError();
 
-  // Seed --api-key from AUSBILDUNGSSUCHE_API_KEY (blank treated as unset; the
-  // client trims the key, as it does a --api-key or an apiKey option).
-  // The env value is NOT passed as the commander option default, because commander
-  // renders defaults in --help output — seeding it there would print a private key
-  // verbatim in the help text. Instead set it as the option value here, which an
-  // explicit --api-key on the command line overrides during parse: precedence is
-  // CLI flag > env var > the credentials file (read in `action()`) > (no key). No key
-  // is bundled; with none set the X-API-Key header is omitted. (The env is read from the injected deps.env so this is
-  // unit-testable.)
-  const envApiKey = deps.env[API_KEY_ENV_VAR];
-  if (typeof envApiKey === "string" && envApiKey.trim().length > 0) {
-    program.setOptionValue("apiKey", envApiKey);
-  }
+  // Without --api-key the key is looked for at action time (`action()` in shared.ts), so help,
+  // `config` and `obtain-key` work whatever the other sources hold, and none of them is printed.
 
   registerObtainKeyCommands(program, deps);
   registerConfigCommands(program, deps);

@@ -389,7 +389,7 @@ test("a control character in the AUSBILDUNGSSUCHE_API_KEY env var is a usage err
   const cli = makeCli(okResponse, { AUSBILDUNGSSUCHE_API_KEY: "k\u0001x" });
   assert.equal(await run(["details", "1"], cli.deps), 2);
   assert.equal(cli.mt.calls.length, 0);
-  assert.match(cli.err.join("\n"), /AUSBILDUNGSSUCHE_API_KEY: Value contains control characters/);
+  assert.match(cli.err.join("\n"), /AUSBILDUNGSSUCHE_API_KEY cannot be used: The value holds whitespace or control characters/);
 });
 
 test("bidi controls in server data are escaped in the JSON output", async () => {

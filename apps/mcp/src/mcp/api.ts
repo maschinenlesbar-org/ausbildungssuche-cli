@@ -9,11 +9,10 @@
 // else from the credentials file `ausbildungssuche config set api-key` writes, else obtains the
 // published key with the client's obtainKey, as `ausbildungssuche obtain-key` does. Never from argv.
 
-import { API_KEY_CREDENTIAL, CredentialStore } from "@maschinenlesbar.org/ausbildungssuche-client/internal/credentials";
+import { CredentialStore, resolveCredentials } from "@maschinenlesbar.org/ausbildungssuche-client/internal/credentials";
 import { DEFAULT_BASE_URL } from "@maschinenlesbar.org/ausbildungssuche-client";
 import { API_KEY_ENV_VAR, obtainKey } from "@maschinenlesbar.org/ausbildungssuche-client/internal/obtain-key";
-import { AusbildungError, AusbildungValidationError } from "@maschinenlesbar.org/ausbildungssuche-client/internal/errors";
-import { apiKeyProblem } from "@maschinenlesbar.org/ausbildungssuche-client/internal/validate";
+import { AusbildungError } from "@maschinenlesbar.org/ausbildungssuche-client/internal/errors";
 import type { CredentialContext, FoundCredentials } from "./credentials.js";
 
 export {
@@ -48,31 +47,24 @@ const OBTAIN_HINT =
   "(`ausbildungssuche obtain-key` prints it; it is published at github.com/bundesAPI/ausbildungssuche-api) or store it with `ausbildungssuche config set api-key`. Otherwise the next call tries the lookup again.";
 
 /**
- * The API key, in this order: AUSBILDUNGSSUCHE_API_KEY from the server's environment (what an MCP
- * client's config sets), the credentials file (`ausbildungssuche config set api-key`; only when
- * the server runs from its bin), or the public key obtained from the document that publishes it.
- * An AUSBILDUNGSSUCHE_API_KEY no header can carry, and a stored value the CLI would refuse too,
- * are errors naming the fix: never silently skipped. Every form of the key is a secret of the
- * server from here on.
+ * The API key: AUSBILDUNGSSUCHE_API_KEY from the server's environment (what an MCP client's config sets) or
+ * the file AUSBILDUNGSSUCHE_API_KEY_FILE names, else $CREDENTIALS_DIRECTORY (systemd), else the credentials file
+ * (`ausbildungssuche config set api-key`; only when the server runs from its bin), else the public key,
+ * obtained from where it is published. A key that cannot be used is an error naming its source and
+ * the fix: never silently skipped. A key that can't be obtained says how to give one. Every form of
+ * the key is a secret of the server from here on.
  */
 export async function findCredentials(context: CredentialContext): Promise<FoundCredentials> {
-  const fromEnv = context.env[API_KEY_ENV_VAR];
-  if (fromEnv !== undefined && fromEnv.trim() !== "") {
-    const key = fromEnv.trim();
-    const problem = apiKeyProblem(key);
-    if (problem !== undefined) throw new AusbildungValidationError(`Invalid ${API_KEY_ENV_VAR} in the server's environment: ${problem}`);
-    return { clientOptions: { apiKey: key }, secrets: [fromEnv, key], source: `the API key from the ${API_KEY_ENV_VAR} environment variable` };
-  }
-  if (context.credentialsFile) {
-    const store = CredentialStore.fromEnv(context.env);
-    const stored = store.get(API_KEY_CREDENTIAL);
-    if (stored !== undefined) {
-      const problem = apiKeyProblem(stored);
-      if (problem !== undefined) {
-        throw new AusbildungValidationError(`The ${API_KEY_CREDENTIAL} stored in ${store.path} cannot be used: ${problem} ausbildungssuche config set ${API_KEY_CREDENTIAL} replaces it.`);
-      }
-      return { clientOptions: { apiKey: stored.trim() }, secrets: [stored, stored.trim()], source: `the API key stored in ${store.path} (ausbildungssuche config)` };
-    }
+  const secrets: string[] = [];
+  const given = await resolveCredentials({
+    env: context.env,
+    store: context.credentialsFile ? CredentialStore.fromEnv(context.env) : undefined,
+    onSecret: (value) => secrets.push(value),
+    // The server's stderr is its log, and nobody could answer a prompt there.
+    helper: { stderr: "ignore" },
+  });
+  if (given !== undefined) {
+    return { clientOptions: { apiKey: given.values["api-key"] }, secrets, source: `the API key from ${given.places["api-key"]!.where}` };
   }
   let obtained;
   try {
