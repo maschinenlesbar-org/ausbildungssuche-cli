@@ -34,7 +34,7 @@ bundled.** First check, without printing it, whether the environment already has
 key is stored:
 
 ```bash
-[ -n "$AUSBILDUNGSSUCHE_API_KEY" ] && echo "key set" || echo "no key"
+[ -n "$AUSBILDUNGSSUCHE_API_KEY$AUSBILDUNGSSUCHE_API_KEY_FILE" ] && echo "key set" || echo "no key"
 ausbildungssuche config get api-key >/dev/null 2>&1 && echo "key stored" || echo "none stored"
 ```
 
