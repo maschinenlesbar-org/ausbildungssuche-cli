@@ -1,0 +1,20 @@
+{
+  "repo": "ausbildungssuche-cli",
+  "bin": "ausbildungssuche",
+  "example": "ausbildungssuche search --orte \"Köln_6.957_50.938\" --uk 25 --size 10",
+  "access": {
+    "type": "key",
+    "env": "AUSBILDUNGSSUCHE_API_KEY"
+  },
+  "documents": "arbeitsagentur.de",
+  "de": {
+    "title": "Angebote für die Berufsausbildung",
+    "by": "Bundesagentur für Arbeit",
+    "text": "`ausbildungssuche` sucht Angebote für die Berufsausbildung nach Stichwort, Ort, Beruf oder Region und zeigt das vollständige Angebot."
+  },
+  "en": {
+    "title": "Vocational training offers",
+    "by": "Federal Employment Agency",
+    "text": "`ausbildungssuche` searches vocational training offers by keyword, place, occupation or region and shows the full offer."
+  }
+}
